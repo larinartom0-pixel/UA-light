@@ -143,7 +143,18 @@ object PythonUrllibHttpClient {
             else -> input.readBytes()
         }
 
-        return Triple(statusCode, location, bodyBytes.toString(Charsets.UTF_8))
+        val contentEncoding = headers["content-encoding"]?.lowercase().orEmpty()
+        val finalBytes = if (contentEncoding.contains("gzip") && bodyBytes.isNotEmpty()) {
+            try {
+                java.util.zip.GZIPInputStream(bodyBytes.inputStream()).use { it.readBytes() }
+            } catch (_: Exception) {
+                bodyBytes
+            }
+        } else {
+            bodyBytes
+        }
+
+        return Triple(statusCode, location, finalBytes.toString(Charsets.UTF_8))
     }
 
     private fun readAsciiLine(input: InputStream): String? {

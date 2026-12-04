@@ -116,4 +116,27 @@ class ExampleUnitTest {
         assertEquals(200, parsed!!.first)
         assertEquals("Привіт Світло!", parsed.third)
     }
+
+    @Test
+    fun testParseNewEnergyUaSchedulePayload_nullNextEventAndEmergency() {
+        val sampleHtml = """
+            <script id="schedulePayload" type="application/json">{"today":[{"from":30,"to":60,"status":"red"},{"from":450,"to":630,"status":"red"},{"from":810,"to":990,"status":"red"},{"from":1170,"to":1200,"status":"red"}],"tomorrow":[],"tomorrowAvailable":false,"currentTime":1796407936,"dates":{"today":"04.12.2026","tomorrow":"05.12.2026"},"nextEventTimestamp":null,"isCurrentlyOff":false,"isEmergency":true}</script>
+        """.trimIndent()
+
+        val result = PowerScheduleParser.parseHtml("4.2", sampleHtml)
+        assertNotNull(result)
+        val data = result!!
+
+        assertTrue(data.isEmergency)
+        assertEquals("04.12.2026", data.todayDate)
+        assertEquals(4, data.primaryIntervals.size)
+        assertEquals("00:30", data.primaryIntervals[0].startStr)
+        assertEquals("01:00", data.primaryIntervals[0].endStr)
+        assertEquals("07:30", data.primaryIntervals[1].startStr)
+        assertEquals("10:30", data.primaryIntervals[1].endStr)
+        assertEquals("13:30", data.primaryIntervals[2].startStr)
+        assertEquals("16:30", data.primaryIntervals[2].endStr)
+        assertEquals("19:30", data.primaryIntervals[3].startStr)
+        assertEquals("20:00", data.primaryIntervals[3].endStr)
+    }
 }

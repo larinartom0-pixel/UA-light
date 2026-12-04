@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -62,6 +63,8 @@ import com.example.ui.theme.DarkNavySurfaceVariant
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ElectricYellow
 import com.example.ui.theme.PowerGreen
+import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.WarningAmberBg
 import com.example.viewmodel.MainViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -155,6 +158,40 @@ fun MainScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                val scheduleData = uiState.scheduleData
+                if (scheduleData?.isEmergency == true) {
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("emergency_banner"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = WarningAmberBg)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .border(1.dp, WarningAmber.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Warning,
+                                    contentDescription = "Увага",
+                                    tint = WarningAmber,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Діють екстрені / аварійні відключення — графік може не відповідати дійсності",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 1. Live Hero Status Card (countdown timer, status badge, share button)
                 item {
                     StatusHeroCard(
@@ -166,7 +203,6 @@ fun MainScreen(
                 }
 
                 // Optional Today / Tomorrow selector (shown only when site publishes tomorrow's schedule)
-                val scheduleData = uiState.scheduleData
                 if (scheduleData != null && scheduleData.hasTomorrow) {
                     item {
                         Row(

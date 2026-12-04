@@ -6,25 +6,25 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 data class EnergyUaPayload(
-    val today: List<EnergyUaSlot> = emptyList(),
-    val tomorrow: List<EnergyUaSlot> = emptyList(),
-    val tomorrowAvailable: Boolean = false,
-    val currentTime: Long = 0L,
+    val today: List<EnergyUaSlot?>? = null,
+    val tomorrow: List<EnergyUaSlot?>? = null,
+    val tomorrowAvailable: Boolean? = null,
+    val currentTime: Long? = null,
     val dates: EnergyUaDates? = null,
-    val nextEventTimestamp: Long = 0L,
-    val isCurrentlyOff: Boolean = false,
-    val isEmergency: Boolean = false
+    val nextEventTimestamp: Long? = null,
+    val isCurrentlyOff: Boolean? = null,
+    val isEmergency: Boolean? = null
 )
 
 data class EnergyUaSlot(
-    val from: Int = 0,
-    val to: Int = 0,
-    val status: String = ""
+    val from: Int? = null,
+    val to: Int? = null,
+    val status: String? = null
 )
 
 data class EnergyUaDates(
-    val today: String = "",
-    val tomorrow: String = ""
+    val today: String? = null,
+    val tomorrow: String? = null
 )
 
 object PowerScheduleParser {
@@ -37,7 +37,7 @@ object PowerScheduleParser {
     private val scheduleDataAdapter = moshi.adapter(ScheduleData::class.java)
 
     private val PAYLOAD_SCRIPT_REGEX = Regex(
-        """<script\b[^>]*\bid\s*=\s*["']schedulePayload["'][^>]*>([\s\S]*?)</script>""",
+        """<script\b[^>]*\bid\s*=\s*(?:["']schedulePayload["']|schedulePayload\b)[^>]*>([\s\S]*?)</script>""",
         RegexOption.IGNORE_CASE
     )
 
@@ -85,15 +85,20 @@ object PowerScheduleParser {
             null
         } ?: return null
 
-        val (todayPrimary, todaySecondary) = resolveSlots(payload.today)
-        val (tomorrowPrimary, tomorrowSecondary) = if (payload.tomorrowAvailable || payload.tomorrow.isNotEmpty()) {
-            resolveSlots(payload.tomorrow)
+        val todaySlots = payload.today.orEmpty().filterNotNull()
+        val tomorrowSlots = payload.tomorrow.orEmpty().filterNotNull()
+        val isTomorrowAvailable = payload.tomorrowAvailable == true || tomorrowSlots.isNotEmpty()
+        val isEmergency = payload.isEmergency == true
+
+        val (todayPrimary, todaySecondary) = resolveSlots(todaySlots)
+        val (tomorrowPrimary, tomorrowSecondary) = if (isTomorrowAvailable) {
+            resolveSlots(tomorrowSlots)
         } else {
             Pair(emptyList(), emptyList())
         }
 
         val statusNote = when {
-            payload.isEmergency -> "⚠️ Екстрені відключення (energy-ua.info)"
+            isEmergency -> "⚠️ Екстрені відключення (energy-ua.info)"
             todayPrimary.isEmpty() && todaySecondary.isEmpty() -> "Світло є весь день (energy-ua.info)"
             else -> "Оновлено з energy-ua.info"
         }
@@ -106,8 +111,8 @@ object PowerScheduleParser {
             tomorrowSecondaryIntervals = tomorrowSecondary,
             todayDate = payload.dates?.today.orEmpty(),
             tomorrowDate = payload.dates?.tomorrow.orEmpty(),
-            tomorrowAvailable = payload.tomorrowAvailable || tomorrowPrimary.isNotEmpty(),
-            isEmergency = payload.isEmergency,
+            tomorrowAvailable = isTomorrowAvailable || tomorrowPrimary.isNotEmpty(),
+            isEmergency = isEmergency,
             lastUpdated = System.currentTimeMillis(),
             isLiveFromNetwork = true,
             note = statusNote
@@ -138,10 +143,17 @@ object PowerScheduleParser {
     fun resolveSlots(slots: List<EnergyUaSlot>): Pair<List<OutageInterval>, List<OutageInterval>> {
         if (slots.isEmpty()) return Pair(emptyList(), emptyList())
 
+        val validSlots = slots.mapNotNull { slot ->
+            val from = slot.from ?: return@mapNotNull null
+            val to = slot.to ?: return@mapNotNull null
+            Triple(from.coerceIn(0, 1440), to.coerceIn(0, 1440), slot.status?.lowercase().orEmpty())
+        }
+        if (validSlots.isEmpty()) return Pair(emptyList(), emptyList())
+
         val points = sortedSetOf(0, 1440)
-        for (slot in slots) {
-            points.add(slot.from.coerceIn(0, 1440))
-            points.add(slot.to.coerceIn(0, 1440))
+        for ((from, to, _) in validSlots) {
+            points.add(from)
+            points.add(to)
         }
 
         val sortedPoints = points.toList()
@@ -153,11 +165,8 @@ object PowerScheduleParser {
             if (end <= start) continue
 
             var status = "green"
-            for (slot in slots) {
-                val sFrom = slot.from.coerceIn(0, 1440)
-                val sTo = slot.to.coerceIn(0, 1440)
+            for ((sFrom, sTo, slotStatus) in validSlots) {
                 if (sFrom < end && sTo > start) {
-                    val slotStatus = slot.status.lowercase()
                     if (slotStatus == "red") {
                         status = "red"
                         break
